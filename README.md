@@ -1,2 +1,16 @@
-# Sistema-controle-estoque-
-Sistema de Controle de Estoque com Interface Gráfica. Desenvolvido em Python utilizando TkinterInterface com interação por botões e listagem dinâmica, Funcionalidades de cadastro, entrada e saída de produtos.
+# # Sistema de Controle de Estoque
+
+Projeto desenvolvido em Python utilizando Tkinter.
+
+## Funcionalidades
+
+- Cadastro de produtos
+- Entrada de estoque
+- Saída de estoque
+- Interface gráfica
+- Atualização da lista de produtos
+
+## Tecnologias
+
+- Python
+- Tkinter
