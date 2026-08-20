@@ -14,3 +14,9 @@ Projeto desenvolvido em Python utilizando Tkinter.
 
 - Python
 - Tkinter
+
+## Autor
+
+Carlos Daniel Souza de Queiroz Pinho
+
+
