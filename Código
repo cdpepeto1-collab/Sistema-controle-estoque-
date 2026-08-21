@@ -1,0 +1,202 @@
+"""
+Sistema de Controle de Estoque - Interface Gráfica (Tkinter)
+--------------------------------------------------------------
+Versão melhorada: persistência em JSON, validações mais completas,
+normalização de nomes, edição/remoção de produtos e melhor organização
+do código (evita repetição entre entrada/saída).
+"""
+
+import json
+import os
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+ARQUIVO_ESTOQUE = "estoque.json"
+
+
+class SistemaEstoque:
+    def __init__(self, janela):
+        self.janela = janela
+        self.janela.title("Sistema de Controle de Estoque")
+        self.janela.geometry("420x420")
+        self.janela.resizable(False, False)
+
+        self.estoque = self.carregar_estoque()
+
+        self._montar_interface()
+        self.atualizar_lista()
+
+    # ---------- Persistência ----------
+
+    def carregar_estoque(self):
+        if not os.path.exists(ARQUIVO_ESTOQUE):
+            return {}
+        try:
+            with open(ARQUIVO_ESTOQUE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, TypeError):
+            messagebox.showwarning("Aviso", "Arquivo de estoque corrompido. Iniciando vazio.")
+            return {}
+
+    def salvar_estoque(self):
+        with open(ARQUIVO_ESTOQUE, "w", encoding="utf-8") as f:
+            json.dump(self.estoque, f, ensure_ascii=False, indent=4)
+
+    # ---------- Interface ----------
+
+    def _montar_interface(self):
+        padding = {"padx": 10, "pady": 5}
+
+        frame_form = tk.Frame(self.janela)
+        frame_form.pack(fill="x", **padding)
+
+        tk.Label(frame_form, text="Produto:").grid(row=0, column=0, sticky="w")
+        self.entry_nome = tk.Entry(frame_form, width=30)
+        self.entry_nome.grid(row=0, column=1, pady=3)
+
+        tk.Label(frame_form, text="Quantidade:").grid(row=1, column=0, sticky="w")
+        self.entry_qtd = tk.Entry(frame_form, width=30)
+        self.entry_qtd.grid(row=1, column=1, pady=3)
+
+        frame_botoes = tk.Frame(self.janela)
+        frame_botoes.pack(fill="x", **padding)
+
+        botoes = [
+            ("Cadastrar", self.cadastrar),
+            ("Entrada", self.entrada),
+            ("Saída", self.saida),
+            ("Remover", self.remover),
+        ]
+        for i, (texto, comando) in enumerate(botoes):
+            tk.Button(frame_botoes, text=texto, command=comando, width=10).grid(row=0, column=i, padx=3)
+
+        tk.Label(self.janela, text="Estoque atual:").pack(anchor="w", padx=10)
+
+        frame_lista = tk.Frame(self.janela)
+        frame_lista.pack(fill="both", expand=True, padx=10, pady=5)
+
+        scrollbar = tk.Scrollbar(frame_lista)
+        scrollbar.pack(side="right", fill="y")
+
+        self.lista = tk.Listbox(frame_lista, width=50, height=12, yscrollcommand=scrollbar.set)
+        self.lista.pack(side="left", fill="both", expand=True)
+        scrollbar.config(command=self.lista.yview)
+
+        # Clicar num item da lista preenche o campo "Produto" automaticamente
+        self.lista.bind("<<ListboxSelect>>", self._selecionar_item)
+
+        self.status = tk.Label(self.janela, text="", fg="gray")
+        self.status.pack(pady=3)
+
+    def _selecionar_item(self, event):
+        selecionado = self.lista.curselection()
+        if not selecionado:
+            return
+        texto = self.lista.get(selecionado[0])
+        nome = texto.split(":")[0].strip().lstrip("⚠ ").strip()
+        self.entry_nome.delete(0, tk.END)
+        self.entry_nome.insert(0, nome)
+
+    # ---------- Utilitários ----------
+
+    def _obter_nome(self):
+        return self.entry_nome.get().strip().title()
+
+    def _obter_quantidade(self, minima=None):
+        texto = self.entry_qtd.get().strip()
+        try:
+            valor = int(texto)
+        except ValueError:
+            messagebox.showerror("Erro", "Digite uma quantidade numérica válida!")
+            return None
+        if minima is not None and valor < minima:
+            messagebox.showerror("Erro", f"A quantidade deve ser maior ou igual a {minima}!")
+            return None
+        return valor
+
+    def _limpar_campos(self):
+        self.entry_nome.delete(0, tk.END)
+        self.entry_qtd.delete(0, tk.END)
+
+    def _mostrar_status(self, mensagem):
+        self.status.config(text=mensagem)
+
+    def atualizar_lista(self):
+        self.lista.delete(0, tk.END)
+        if not self.estoque:
+            self.lista.insert(tk.END, "(nenhum produto cadastrado)")
+            return
+        for nome, quantidade in sorted(self.estoque.items()):
+            prefixo = "⚠ " if quantidade == 0 else ""
+            self.lista.insert(tk.END, f"{prefixo}{nome}: {quantidade} unidades")
+
+    # ---------- Ações ----------
+
+    def cadastrar(self):
+        nome = self._obter_nome()
+        if not nome:
+            messagebox.showerror("Erro", "Digite o nome do produto!")
+            return
+        if nome in self.estoque:
+            messagebox.showerror("Erro", "Produto já cadastrado!")
+            return
+
+        quantidade = self._obter_quantidade(minima=0)
+        if quantidade is None:
+            return
+
+        self.estoque[nome] = quantidade
+        self.salvar_estoque()
+        self.atualizar_lista()
+        self._limpar_campos()
+        self._mostrar_status(f"'{nome}' cadastrado com sucesso.")
+
+    def entrada(self):
+        self._movimentar(tipo="entrada")
+
+    def saida(self):
+        self._movimentar(tipo="saida")
+
+    def _movimentar(self, tipo):
+        nome = self._obter_nome()
+        if nome not in self.estoque:
+            messagebox.showerror("Erro", "Produto não encontrado!")
+            return
+
+        quantidade = self._obter_quantidade(minima=1)
+        if quantidade is None:
+            return
+
+        if tipo == "saida" and quantidade > self.estoque[nome]:
+            messagebox.showerror("Erro", "Estoque insuficiente!")
+            return
+
+        self.estoque[nome] += quantidade if tipo == "entrada" else -quantidade
+        self.salvar_estoque()
+        self.atualizar_lista()
+        self._limpar_campos()
+
+        acao = "Entrada" if tipo == "entrada" else "Saída"
+        self._mostrar_status(f"{acao} registrada para '{nome}'.")
+
+    def remover(self):
+        nome = self._obter_nome()
+        if nome not in self.estoque:
+            messagebox.showerror("Erro", "Produto não encontrado!")
+            return
+
+        confirmar = messagebox.askyesno("Confirmar remoção", f"Remover '{nome}' do estoque?")
+        if not confirmar:
+            return
+
+        del self.estoque[nome]
+        self.salvar_estoque()
+        self.atualizar_lista()
+        self._limpar_campos()
+        self._mostrar_status(f"'{nome}' removido.")
+
+
+if __name__ == "__main__":
+    janela = tk.Tk()
+    app = SistemaEstoque(janela)
+    janela.mainloop()
