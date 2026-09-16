@@ -1,17 +1,19 @@
 """
-Sistema de Controle de Estoque - Interface Gráfica (Tkinter)
---------------------------------------------------------------
-Versão melhorada: persistência em JSON, validações mais completas,
-normalização de nomes, edição/remoção de produtos e melhor organização
-do código (evita repetição entre entrada/saída).
+Sistema de Controle de Estoque - Interface Gráfica (Tkinter) + Banco de Dados (SQLite)
+------------------------------------------------------------------------
+Combina a interface gráfica com o banco de dados SQLite: os produtos
+(nome, categoria, quantidade, preço) ficam salvos em 'estoque.db' e
+persistem entre execuções. CRUD completo: cadastrar, listar, buscar,
+atualizar e excluir.
 """
 
-import json
-import os
+import sqlite3
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox
+from unicodedata import category
 
-ARQUIVO_ESTOQUE = "estoque.json"
+DB_NAME = "estoque.db"
+"
 
 
 class SistemaEstoque:
@@ -200,3 +202,68 @@ if __name__ == "__main__":
     janela = tk.Tk()
     app = SistemaEstoque(janela)
     janela.mainloop()
+
+        CAMADA DE BANCO DE DADOS
+# ==========================================
+
+def conectar():
+    return sqlite3.connect(DB_NAME)
+
+
+def inicializar_banco():
+    with conectar() as conexao:
+        conexao.execute("""
+            CREATE TABLE IF NOT EXISTS produtos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT NOT NULL CHECK(length(trim(nome)) > 0),
+                categoria TEXT NOT NULL CHECK(length(trim(categoria)) > 0),
+                quantidade INTEGER NOT NULL CHECK(quantidade >= 0),
+                preco REAL NOT NULL CHECK(preco >= 0)
+            )
+        """)
+
+
+def inserir_produto(nome, categoria, quantidade, preco):
+    with conectar() as conexao:
+        conexao.execute(
+            "INSERT INTO produtos (nome, categoria, quantidade, preco) VALUES (?, ?, ?, ?)",
+            (nome, categoria, quantidade, preco),
+        )
+
+
+def listar_produtos_db(termo=None):
+    with conectar() as conexao:
+        cursor = conexao.cursor()
+        if termo:
+            cursor.execute(
+                "SELECT id, nome, categoria, quantidade, preco FROM produtos WHERE nome LIKE ? ORDER BY nome",
+                (f"%{termo}%",),
+            )
+        else:
+            cursor.execute("SELECT id, nome, categoria, quantidade, preco FROM produtos ORDER BY nome")
+        return cursor.fetchall()
+
+
+def obter_produto_por_id(id_produto):
+    with conectar() as conexao:
+        cursor = conexao.cursor()
+        cursor.execute(
+            "SELECT id, nome, categoria, quantidade, preco FROM produtos WHERE id = ?",
+            (id_produto,),
+        )
+        return cursor.fetchone()
+
+
+def atualizar_produto_db(id_produto, nome, categoria, quantidade, preco):
+    with conectar() as conexao:
+        conexao.execute(
+            """UPDATE produtos SET nome = ?, categoria = ?, quantidade = ?, preco = ?
+               WHERE id = ?""",
+            (nome, categoria, quantidade, preco, id_produto),
+        )
+
+
+def excluir_produto_db(id_produto):
+    with conectar() as conexao:
+        conexao.execute("DELETE FROM produtos WHERE id = ?", (id_produto,))
+
