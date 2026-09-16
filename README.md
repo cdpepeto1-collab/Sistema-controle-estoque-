@@ -14,7 +14,7 @@ Projeto desenvolvido em Python utilizando Tkinter.
 
 - Python
 - Tkinter
-- banco de dados Sqlite
+- Banco de dados Sqlite
 ## Autor
 
 Carlos Daniel Souza de Queiroz Pinho
